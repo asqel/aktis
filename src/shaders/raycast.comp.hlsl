@@ -5,7 +5,7 @@
 #define WORLD_H 2
 #endif
 
-#define TILE_SIZE 16
+#define TILE_SIZE 32
 #define EPSILON (0.00001f)
 #define INF (1e30f)
 
@@ -21,6 +21,7 @@ struct Cam {
 };
 
 struct ray_t {
+	float4 pixel;
 	float dir_x;
 	float dir_y;
 	float dir_z;
@@ -37,6 +38,20 @@ struct AABB_t {
 	float4 max_co;
 };
 
+
+#define BLOCK_MODEL_IS_CUSTOM (1 << 24)
+#define BLOCK_MODEL_HAS_6_SIDE (1 << 25)
+#define BLOCK_MODEL_IS_STAIR (1 << 26)
+#define BLOCK_MODEL_TEX_X_SHIFT (12)
+#define BLOCK_MODEL_TEX_Y_SHIFT (0)
+#define BLOCK_MODEL_TEX_MASK (0b111111111111)
+
+struct block_model_t {
+	uint flags;
+	uint aabb_min;
+	uint aabb_max;
+};
+
 // t = read only: space0
 // u = write only: space1
 // b: uniform: space2
@@ -51,9 +66,7 @@ StructuredBuffer<uint> blocks : register(t1, space0);
 
 
 [[vk::binding(2, 0)]]
-StructuredBuffer<uint> block_idx: register(t2, space0);
-[[vk::binding(3, 0)]]
-StructuredBuffer<float> block_models: register(t3, space0);
+StructuredBuffer<block_model_t> block_models : register(t2, space0);
 
 [[vk::binding(0, 1), vk::image_format("rgba8")]]
 RWTexture2D<float4> outImage : register(u0, space1);
@@ -72,7 +85,7 @@ uint get_block_at(int3 c) {
 	return blocks[(chunkIdx << 12) + local];
 }
 
-static bool get_aabb_hit(inout ray_t ray, int side, float dist, uint id, int3 map_co, AABB_t hitbox) {
+static bool get_aabb_hit(inout ray_t ray, int side, uint id, int3 map_co, AABB_t hitbox) {
 	float3 box_min = float3(map_co) + hitbox.min_co.xyz;
 	float3 box_max = float3(map_co) + hitbox.max_co.xyz;
 
@@ -95,7 +108,7 @@ static bool get_aabb_hit(inout ray_t ray, int side, float dist, uint id, int3 ma
 
 	float hit_dist = (t_enter >= 0.0) ? t_enter : t_exit;
 
-	if (hit_dist < dist - EPSILON)
+	if (hit_dist < ray.dist - EPSILON)
 		return false;
 
 	float3 normal;
@@ -155,17 +168,17 @@ static bool get_aabb_hit(inout ray_t ray, int side, float dist, uint id, int3 ma
 }
 
 
-static void get_full_hit(inout ray_t ray, int side, float dist, uint id, int3 map_co) {
+static void get_full_hit(inout ray_t ray, int side, uint id, int3 map_co) {
 	if (side == 0) {
-		ray.x_percent = cam.pos.z + ray.dir_z * dist - map_co.z;
-		ray.y_percent = cam.pos.y + ray.dir_y * dist - map_co.y;
+		ray.x_percent = cam.pos.z + ray.dir_z * ray.dist - map_co.z;
+		ray.y_percent = cam.pos.y + ray.dir_y * ray.dist - map_co.y;
 		if (ray.dir_x < 0)
 			ray.x_percent = 1 - ray.x_percent;
 		// hit  west east
 	}
 	else if (side == 1) {
-		ray.x_percent = cam.pos.x + ray.dir_x * dist - map_co.x;
-		ray.y_percent = cam.pos.z + ray.dir_z * dist - map_co.z;
+		ray.x_percent = cam.pos.x + ray.dir_x * ray.dist - map_co.x;
+		ray.y_percent = cam.pos.z + ray.dir_z * ray.dist - map_co.z;
 		if (ray.dir_y < 0) {
 			ray.x_percent = 1 - ray.x_percent;
 			ray.y_percent = 1 - ray.y_percent;
@@ -173,14 +186,13 @@ static void get_full_hit(inout ray_t ray, int side, float dist, uint id, int3 ma
 		// hit up bot
 	}
 	else {
-		ray.x_percent = cam.pos.x + ray.dir_x * dist - map_co.x;
-		ray.y_percent = cam.pos.y + ray.dir_y * dist - map_co.y;
+		ray.x_percent = cam.pos.x + ray.dir_x * ray.dist - map_co.x;
+		ray.y_percent = cam.pos.y + ray.dir_y * ray.dist - map_co.y;
 		if (ray.dir_z > 0)
 			ray.x_percent = 1 - ray.x_percent;
 		// hit north south
 	}
 	ray.has_hit = 1;
-	ray.dist = dist;
 	ray.side = side;
 	ray.id = id;
 	return;
@@ -219,23 +231,84 @@ void flip_up_aabb(inout AABB_t aabb) {
 	aabb.max_co = 1 - old_min;
 }
 
-static bool collide(inout ray_t ray, int side, float dist, uint id, int map_x, int map_y, int map_z) {
+static bool collide(inout ray_t ray, int side, uint id, int map_x, int map_y, int map_z) {
 	int3 map_co = int3(map_x, map_y, map_z);
 	uint rots = id >> 12;
 	id &= 4095;
 
-	uint model_idx = block_idx[id];
-	if (model_idx == (uint)-1) {
-		get_full_hit(ray, side, dist, id, map_co);
+	block_model_t model = block_models[id];
+	if (!(model.flags & BLOCK_MODEL_IS_CUSTOM)) {
+		get_full_hit(ray, side, id, map_co);
+		return true;
+	}
+
+	if (model.flags & BLOCK_MODEL_IS_STAIR) {
+		AABB_t hitbox_1;
+		hitbox_1.min_co = float4(0, 0, 0, 0);
+		hitbox_1.max_co = float4(1, 0.5, 1, 0);
+
+		AABB_t hitbox_2;
+		hitbox_2.min_co = float4(0.5, 0.5, 0, 0);
+		hitbox_2.max_co = float4(1, 1, 1, 0);
+		rotate_AABB_Y(hitbox_1, rots & 3);
+		rotate_AABB_Y(hitbox_2, rots & 3);
+		ray_t copy = ray;
+
+		get_aabb_hit(ray, side, id, map_co, hitbox_1);
+		get_aabb_hit(copy, side, id, map_co, hitbox_2);
+		if (!ray.has_hit && !copy.has_hit)
+			return false;
+		if (!ray.has_hit && copy.has_hit) {
+			ray = copy;
+			return true;
+		}
+		if (ray.has_hit && !copy.has_hit)
+			return true;
+		if (ray.dist < copy.dist)
+			return true;
+
+		ray = copy;
 		return true;
 	}
 	
 	AABB_t hitbox;
-	hitbox.min_co = float4(block_models[model_idx], block_models[model_idx + 1], block_models[model_idx + 2], 0);
-	hitbox.max_co = float4(block_models[model_idx + 3], block_models[model_idx + 4], block_models[model_idx + 5], 0);
+	hitbox.min_co = float4(
+		(model.aabb_min & 0xff) * (1.0 / 0xff),
+		((model.aabb_min >> 8) & 0xff) * (1.0 /  0xff),
+		((model.aabb_min >> 16) & 0xff) * (1.0 /  0xff),
+		0
+	);
+	hitbox.max_co = float4(
+		(model.aabb_max & 0xff) * (1.0 / 0xff),
+		((model.aabb_max >> 8) & 0xff) * (1.0 /  0xff),
+		((model.aabb_max >> 16) & 0xff) * (1.0 /  0xff),
+		0
+	);
 
 	rotate_AABB_Y(hitbox, rots & 3);
-	return get_aabb_hit(ray, side, dist, id, map_co, hitbox);
+	return get_aabb_hit(ray, side, id, map_co, hitbox);
+}
+
+float4 get_pixel_from_id(inout ray_t ray) {
+	uint id = ray.id;
+	uint rots = id >> 12;
+	id &= 4095;
+
+	block_model_t model = block_models[id];
+	uint x = (model.flags >> BLOCK_MODEL_TEX_X_SHIFT) & BLOCK_MODEL_TEX_MASK;
+	uint y = (model.flags >> BLOCK_MODEL_TEX_Y_SHIFT) & BLOCK_MODEL_TEX_MASK;
+	
+	int2 origin = int2(x, y);
+	
+	float2 uv = saturate(float2(ray.x_percent, ray.y_percent));
+	
+	int2 pixel = min(
+	    int2(uv * TILE_SIZE),
+	    TILE_SIZE - 1
+	);
+	
+	float4 texel = atlas.Load(int3(origin + pixel, 0));
+	return texel;
 }
 
 static void cast_ray(inout ray_t ray, int map_x, int map_y, int map_z) {
@@ -261,33 +334,45 @@ static void cast_ray(inout ray_t ray, int map_x, int map_y, int map_z) {
 	max_z *= delta_z;
 
 	int side = 0;
-	float dist = 0;
 
 	uint render_distance = 125;
-	while (dist < render_distance) {
+	uint last_hit = (-1);
+	while (ray.dist < render_distance) {
 		uint block = get_block_at(int3(map_x, map_y, map_z));
-		if (block != 0 && collide(ray, side, dist, block, map_x, map_y, map_z))
-				return ;
+		float old_dist = ray.dist;
+		if (block != 0 && collide(ray, side, block, map_x, map_y, map_z)) {
+			float4 color = get_pixel_from_id(ray);
+			if (last_hit != ray.id) {
+				ray.pixel.rgb += color.rgb * color.a * (1 - ray.pixel.a);
+				ray.pixel.a += color.a * (1 - ray.pixel.a);
+				if (ray.pixel.a >= 0.999)
+					break;
+				ray.dist = old_dist;
+			}
+			last_hit = ray.id;
+		}
+		else
+			last_hit = -1;
 
 		if (max_x < max_y && max_x < max_z) {
-			dist = max_x;
+			ray.dist = max_x;
 			max_x += delta_x;
 			map_x += step_x;
 			side = 0;
 		}
 		else if (max_y < max_z) {
-			dist = max_y;
+			ray.dist = max_y;
 			max_y += delta_y;
 			map_y += step_y;
 			side = 1;
 		}
 		else {
-			dist = max_z;
+			ray.dist = max_z;
 			max_z += delta_z;
 			map_z += step_z;
 			side = 2;
 		}
-		if (dist > render_distance)
+		if (ray.dist > render_distance)
 			break;
 		if ((ray.dir_x < 0 && map_x < 0) || (ray.dir_x > 0 && map_x >= WORLD_W * 16))
 			break;
@@ -323,6 +408,8 @@ void main(uint3 tid : SV_DispatchThreadID)
 	float sy = cam.A.y * px.y + cam.B.y;
 
 	ray_t ray;
+	ray.dist = 0;
+	ray.pixel = float4(0, 0, 0, 0);
 	ray.dir_x = cam.fwd.x + cam.right.x * sx + cam.up.x * sy;
 	ray.dir_y = (cam.fwd.y + cam.right.y * sx + cam.up.y * sy);
 	ray.dir_z = cam.fwd.z + cam.right.z * sx + cam.up.z * sy;
@@ -332,28 +419,24 @@ void main(uint3 tid : SV_DispatchThreadID)
 
 	cast_ray(ray, map_x, map_y, map_z);
 
-	if (ray.has_hit == 1) {
-		if (ray.id == 5) {
-			if (ray.x_percent < 0.5 && ray.y_percent < 0.5 || ray.x_percent > 0.5 && ray.y_percent > 0.5)
-				outImage[uint2(px)] = float4(0, 1, 1, 1.0);
-			else
-				outImage[uint2(px)] = float4(1, 0, 1, 1.0);
-				
-			return ;
-		}
-		int tile = (int)ray.id - 1;
-
-		int2 tileOrigin = int2((tile % tilesX) * TILE_SIZE, (tile / tilesX) * TILE_SIZE);
-
-		float u = ray.x_percent;
-		float v = ray.y_percent;
-
-		int2 t = clamp(int2(float2(u, v) * 16), 0, 16 - 1);
-
-		float4 texel = atlas.Load(int3(tileOrigin + t, 0));
-		outImage[uint2(px)] = float4(texel.rgb, 1.0);
-	}
-	else {
-		outImage[uint2(px)] = float4(0.0, 0.0, 0.0, 0.0);
-	}
+	outImage[uint2(px)] = ray.pixel;
+	//if (ray.has_hit == 1) {
+	//	block_model_t model = block_models[ray.id];
+	//	uint x = (model.flags >> BLOCK_MODEL_TEX_X_SHIFT) & BLOCK_MODEL_TEX_MASK;
+	//	uint y = (model.flags >> BLOCK_MODEL_TEX_Y_SHIFT) & BLOCK_MODEL_TEX_MASK;
+	//	
+	//	int2 origin = int2(x, y);
+	//	
+	//	float2 uv = saturate(float2(ray.x_percent, ray.y_percent));
+	//	
+	//	int2 pixel = min(
+	//	    int2(uv * TILE_SIZE),
+	//	    TILE_SIZE - 1
+	//	);
+	//	
+	//	float4 texel = atlas.Load(int3(origin + pixel, 0));
+	//}
+	//else {
+	//	outImage[uint2(px)] = float4(0.0, 0.0, 0.0, 0.0);
+	//}
 }

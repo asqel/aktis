@@ -83,7 +83,6 @@ typedef struct {
 	SDL_GPUTransferBuffer *chunks_transfer_buffer;
 
 
-	SDL_GPUBuffer *block_idx_buffer;
 	SDL_GPUBuffer *block_models_buffer;
 	
 	GPUTexture_t *atlas;
@@ -157,16 +156,24 @@ void clt_on_key(SDL_Event *ev);
 void client_fail(const char *msg);
 void client_draw_fail();
 
+#define BLOCK_MODEL_IS_CUSTOM ((uint32_t)1 << 24)
+#define BLOCK_MODEL_HAS_6_SIDE ((uint32_t)1 << 25)
+#define BLOCK_MODEL_IS_STAIR ((uint32_t)1 << 26)
+#define BLOCK_MODEL_TEX_X_SHIFT ((uint32_t)12)
+#define BLOCK_MODEL_TEX_Y_SHIFT ((uint32_t)0)
+#define BLOCK_MODEL_TEX_MASK ((uint32_t)0b111111111111)
+
 typedef struct {
-	uint8_t is_special;
-	float aabb_min[3];
-	float aabb_max[3];
+	uint32_t flags; //8bit flags + 12bit texture x + 12bit texture y
+	uint8_t aabb[6];
+	uint8_t _pad[2]; // pad to uint32[]
 } block_model_t;
 
 extern block_model_t block_models[4096];
 extern uint32_t block_count;
 
-void register_block_model(uint16_t id, float min_x, float min_y, float min_z, float max_x, float max_y, float max_z);
+void set_block_texture(uint16_t id, uint16_t x, uint16_t y, int has_6_side);
+void set_block_model(uint16_t id, ...);
 void init_blocks();
 
 #endif

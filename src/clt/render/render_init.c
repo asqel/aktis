@@ -66,26 +66,13 @@ static GPUTexture_t *init_gpu_texture_buffer(char *path) {
 
 static int init_models_buffers() {
 
-	SDL_GPUBufferCreateInfo idx_list_bci = {
-		.usage = SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_READ,
-		.size = sizeof(uint32_t) * block_count,
-	};
-	render.block_idx_buffer = SDL_CreateGPUBuffer(render.dev, &idx_list_bci);
-
-	size_t model_count = 0;
-	for (size_t i = 0; i < block_count; i++) {
-		if (block_models[i].is_special)
-			model_count++;
-	}
 	SDL_GPUBufferCreateInfo model_bci = {
 		.usage = SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_READ,
-		.size = sizeof(float) * 6 * model_count,
+		.size = sizeof(block_model_t) * block_count,
 	};
 	render.block_models_buffer = SDL_CreateGPUBuffer(render.dev, &model_bci);
 
-	if (!render.block_models_buffer || !render.block_idx_buffer) {
-		SDL_ReleaseGPUBuffer(render.dev, render.block_models_buffer); 
-		SDL_ReleaseGPUBuffer(render.dev, render.block_idx_buffer); 
+	if (!render.block_models_buffer) {
 		SDL_Log("SDL_CreateGPUBuffer, error: %s", SDL_GetError());
 		return 0;
 	}
@@ -93,10 +80,11 @@ static int init_models_buffers() {
 
 	SDL_GPUTransferBufferCreateInfo tbci = {
 		.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,
-		.size = idx_list_bci.size + model_bci.size
+		.size = model_bci.size
 	};
 	SDL_GPUTransferBuffer *transfer_buffer = SDL_CreateGPUTransferBuffer(render.dev, &tbci);
 	if (!transfer_buffer) {
+		SDL_ReleaseGPUBuffer(render.dev, render.block_models_buffer); 
 		SDL_Log("SDL_CreateGPUTransferBuffer, error: %s", SDL_GetError());
 		return 0;
 	}
@@ -105,22 +93,23 @@ static int init_models_buffers() {
 	if (!ptr) {
 		SDL_Log("upload_gpu_map: map: %s", SDL_GetError());
 		SDL_ReleaseGPUTransferBuffer(render.dev, transfer_buffer);
+		SDL_ReleaseGPUBuffer(render.dev, render.block_models_buffer); 
 		return 0;
 	}
-	uint32_t *blocks_idx = (void *)ptr;
-	float *block_models_data = (void *)(ptr + idx_list_bci.size);
-	uint32_t current = 0;
-	for (size_t i = 0; i < block_count; i++) {
-		if (block_models[i].is_special) {
-			blocks_idx[i] = current;
-			memcpy(&block_models_data[current], block_models[i].aabb_min, sizeof(float) * 3);
-			memcpy(&block_models_data[current + 3], block_models[i].aabb_max, sizeof(float) * 3);
 
-			current += 6;
-		}
-		else
-			blocks_idx[i] = (uint32_t)-1;
+	uint32_t *data = (void *)ptr;
+
+	for (size_t i = 0; i < block_count; i++) {
+		data[i * 3] = block_models[i].flags;
+		data[i * 3 + 1] = block_models[i].aabb[0];
+		data[i * 3 + 1] |= ((uint32_t)block_models[i].aabb[1]) << 8;
+		data[i * 3 + 1] |= ((uint32_t)block_models[i].aabb[2]) << 16;
+
+		data[i * 3 + 2] = block_models[i].aabb[3];
+		data[i * 3 + 2] |= ((uint32_t)block_models[i].aabb[4]) << 8;
+		data[i * 3 + 2] |= ((uint32_t)block_models[i].aabb[5]) << 16;
 	}
+
 	SDL_UnmapGPUTransferBuffer(render.dev, transfer_buffer);
 
 	SDL_GPUCommandBuffer *cmd  = SDL_AcquireGPUCommandBuffer(render.dev);
@@ -132,15 +121,8 @@ static int init_models_buffers() {
 	src.transfer_buffer = transfer_buffer;
 	src.offset = 0;
 
-	dst.buffer = render.block_idx_buffer;
+	dst.buffer = render.block_models_buffer;
 	dst.offset = 0;
-	dst.size = idx_list_bci.size;
-	SDL_UploadToGPUBuffer(copy, &src, &dst, false);
-
-	src.offset = idx_list_bci.size;
-
-	dst.buffer = render.block_models_buffer,
-	dst.offset = 0,
 	dst.size = model_bci.size;
 	SDL_UploadToGPUBuffer(copy, &src, &dst, false);
 
@@ -166,7 +148,7 @@ static int init_raycast_pipeline(void) {
 	cpi.entrypoint = "main";
 	cpi.format = SDL_GPU_SHADERFORMAT_SPIRV;
 	cpi.num_readonly_storage_textures = 1;
-	cpi.num_readonly_storage_buffers = 3;
+	cpi.num_readonly_storage_buffers = 2;
 	cpi.num_readwrite_storage_textures = 1;
 	cpi.num_uniform_buffers = 1;
 	cpi.threadcount_x = 8;
@@ -329,7 +311,7 @@ int init_render() {
 		return 1;
 	}
 
-	render.atlas = init_gpu_texture_buffer("dirt.png");
+	render.atlas = init_gpu_texture_buffer("atlas.png");
 	if (!render.atlas) {
 		SDL_Log("init_gpu_texture_buffer, error: %s", SDL_GetError());
 		return 1;

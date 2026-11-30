@@ -3,7 +3,6 @@
 #include <common.h>
 #include "raisin.h"
 #include "client.h"
-#include <malloc.h>
 
 #define FPS_MS (1000 / 60)
 
@@ -72,6 +71,15 @@ int main() {
 	init_blocks();
 	client_set_world_size(2, 2);
 	place_tree(10, 0, 10);
+	for (int i = 0; i < 10; i++) {
+		for (int k = 0; k < 10; k++) {
+			place(8+i, 1+k, 7, 2);
+			place(8+i, 1+k, 4, 2);
+		}
+	}
+	for (int i = 0; i < 20; i++) {
+		place(20, i*2 + 1, 20, 2);
+	}
 	for (int i = 0; i < clt.world.width * 16; i++) {
 		for (int k = 0; k < clt.world.width * 16; k++) {
 			place(i, 0, k, 1);
@@ -179,7 +187,6 @@ int main() {
 		uint32_t frame_time = SDL_GetTicks() - t0;
 		if (frame_time)
 			printf("%u\n", 1000 / frame_time);
-		malloc_stats();
 
 		//if (frame_time < FPS_MS)
 			//SDL_Delay(FPS_MS - frame_time);
