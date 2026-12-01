@@ -18,7 +18,7 @@ static int init_gpu_map_buffer(void) {
 
 	SDL_GPUBufferCreateInfo chunk_bci = {
 		.usage = SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_READ,
-		.size = sizeof(uint32_t) * total_chunk,
+		.size = sizeof(uint16_t) * total_chunk,
 	};
 	render.chunks_buffer = SDL_CreateGPUBuffer(render.dev, &chunk_bci);
 	if (!render.chunks_buffer) {
@@ -257,8 +257,8 @@ int init_image_sampler(void) {
 
 int init_render() {
 
-	render.base_width = (1920/4);
-	render.base_height = (1080/4);
+	render.base_width = (1920/2);
+	render.base_height = (1080/2);
 
 	int res = 0;
 	res = SDL_Init(SDL_INIT_VIDEO);
