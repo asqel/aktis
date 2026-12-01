@@ -21,6 +21,7 @@ struct Cam {
 };
 
 struct ray_t {
+	float4 origin;
 	float4 pixel;
 	float dir_x;
 	float dir_y;
@@ -28,6 +29,7 @@ struct ray_t {
 	float x_percent;
 	float y_percent;
 	float dist;
+	float real_dist;
 	int has_hit;
 	int side;
 	uint id;
@@ -41,7 +43,6 @@ struct AABB_t {
 
 #define BLOCK_MODEL_IS_CUSTOM (1 << 24)
 #define BLOCK_MODEL_HAS_6_SIDE (1 << 25)
-#define BLOCK_MODEL_IS_STAIR (1 << 26)
 #define BLOCK_MODEL_TEX_X_SHIFT (12)
 #define BLOCK_MODEL_TEX_Y_SHIFT (0)
 #define BLOCK_MODEL_TEX_MASK (0b111111111111)
@@ -89,7 +90,7 @@ static bool get_aabb_hit(inout ray_t ray, int side, uint id, int3 map_co, AABB_t
 	float3 box_min = float3(map_co) + hitbox.min_co.xyz;
 	float3 box_max = float3(map_co) + hitbox.max_co.xyz;
 
-	float3 origin = cam.pos.xyz;
+	float3 origin = ray.origin.xyz;
 	float3 dir = float3(ray.dir_x, ray.dir_y, ray.dir_z);
 
 	float3 inv_dir = 1.0 / dir;
@@ -170,15 +171,15 @@ static bool get_aabb_hit(inout ray_t ray, int side, uint id, int3 map_co, AABB_t
 
 static void get_full_hit(inout ray_t ray, int side, uint id, int3 map_co) {
 	if (side == 0) {
-		ray.x_percent = cam.pos.z + ray.dir_z * ray.dist - map_co.z;
-		ray.y_percent = cam.pos.y + ray.dir_y * ray.dist - map_co.y;
+		ray.x_percent = ray.origin.z + ray.dir_z * ray.dist - map_co.z;
+		ray.y_percent = ray.origin.y + ray.dir_y * ray.dist - map_co.y;
 		if (ray.dir_x < 0)
 			ray.x_percent = 1 - ray.x_percent;
 		// hit  west east
 	}
 	else if (side == 1) {
-		ray.x_percent = cam.pos.x + ray.dir_x * ray.dist - map_co.x;
-		ray.y_percent = cam.pos.z + ray.dir_z * ray.dist - map_co.z;
+		ray.x_percent = ray.origin.x + ray.dir_x * ray.dist - map_co.x;
+		ray.y_percent = ray.origin.z + ray.dir_z * ray.dist - map_co.z;
 		if (ray.dir_y < 0) {
 			ray.x_percent = 1 - ray.x_percent;
 			ray.y_percent = 1 - ray.y_percent;
@@ -186,8 +187,8 @@ static void get_full_hit(inout ray_t ray, int side, uint id, int3 map_co) {
 		// hit up bot
 	}
 	else {
-		ray.x_percent = cam.pos.x + ray.dir_x * ray.dist - map_co.x;
-		ray.y_percent = cam.pos.y + ray.dir_y * ray.dist - map_co.y;
+		ray.x_percent = ray.origin.x + ray.dir_x * ray.dist - map_co.x;
+		ray.y_percent = ray.origin.y + ray.dir_y * ray.dist - map_co.y;
 		if (ray.dir_z > 0)
 			ray.x_percent = 1 - ray.x_percent;
 		// hit north south
@@ -242,35 +243,6 @@ static bool collide(inout ray_t ray, int side, uint id, int map_x, int map_y, in
 		return true;
 	}
 
-	if (model.flags & BLOCK_MODEL_IS_STAIR) {
-		AABB_t hitbox_1;
-		hitbox_1.min_co = float4(0, 0, 0, 0);
-		hitbox_1.max_co = float4(1, 0.5, 1, 0);
-
-		AABB_t hitbox_2;
-		hitbox_2.min_co = float4(0.5, 0.5, 0, 0);
-		hitbox_2.max_co = float4(1, 1, 1, 0);
-		rotate_AABB_Y(hitbox_1, rots & 3);
-		rotate_AABB_Y(hitbox_2, rots & 3);
-		ray_t copy = ray;
-
-		get_aabb_hit(ray, side, id, map_co, hitbox_1);
-		get_aabb_hit(copy, side, id, map_co, hitbox_2);
-		if (!ray.has_hit && !copy.has_hit)
-			return false;
-		if (!ray.has_hit && copy.has_hit) {
-			ray = copy;
-			return true;
-		}
-		if (ray.has_hit && !copy.has_hit)
-			return true;
-		if (ray.dist < copy.dist)
-			return true;
-
-		ray = copy;
-		return true;
-	}
-	
 	AABB_t hitbox;
 	hitbox.min_co = float4(
 		(model.aabb_min & 0xff) * (1.0 / 0xff),
@@ -324,24 +296,77 @@ static void cast_ray(inout ray_t ray, int map_x, int map_y, int map_z) {
 	float delta_y = (dir_y_fabs < EPSILON) ? (INF) : (1 / dir_y_fabs);
 	float delta_z = (dir_z_fabs < EPSILON) ? (INF) : (1 / dir_z_fabs);
 
-	float max_x = (ray.dir_x < 0) ? (cam.pos.x - map_x) : (map_x + 1 - cam.pos.x);
+	float max_x = (ray.dir_x < 0) ? (ray.origin.x - map_x) : (map_x + 1 - ray.origin.x);
 	max_x *= delta_x;
 
-	float max_y = (ray.dir_y < 0) ? (cam.pos.y - map_y) : (map_y + 1 - cam.pos.y);
+	float max_y = (ray.dir_y < 0) ? (ray.origin.y - map_y) : (map_y + 1 - ray.origin.y);
 	max_y *= delta_y;
 
-	float max_z = (ray.dir_z < 0) ? (cam.pos.z - map_z) : (map_z + 1 - cam.pos.z);
+	float max_z = (ray.dir_z < 0) ? (ray.origin.z - map_z) : (map_z + 1 - ray.origin.z);
 	max_z *= delta_z;
 
 	int side = 0;
 
 	uint render_distance = 125;
 	uint last_hit = (-1);
-	while (ray.dist < render_distance) {
+	while (ray.real_dist < render_distance) {
+		ray.real_dist++;
 		uint block = get_block_at(int3(map_x, map_y, map_z));
 		float old_dist = ray.dist;
 		if (block != 0 && collide(ray, side, block, map_x, map_y, map_z)) {
 			float4 color = get_pixel_from_id(ray);
+			if (block == 2) {
+				if (ray.pixel.a >= 0.9999)
+					break;
+				ray.pixel.rgb += color.rgb * color.a * (1 - ray.pixel.a);
+				ray.pixel.a += color.a * (1 - ray.pixel.a);
+				float3 dir = float3(ray.dir_x, ray.dir_y, ray.dir_z);
+
+				float3 normal = float3(0, 0, 0);
+				if (side == 0)
+					normal.x = (ray.dir_x < 0) ? (1) : (-1);
+				else if (side == 1)
+					normal.y = (ray.dir_y < 0) ? (1) : (-1);
+				else
+					normal.z = (ray.dir_z < 0) ? (1) : (-1);
+
+				float3 hitpoint = ray.origin.xyz + dir * ray.dist;
+				dir = reflect(dir, normal);
+				ray.origin = float4(hitpoint + dir * 0.001, 1);
+				map_x = (int)floor(ray.origin.x);
+				map_y = (int)floor(ray.origin.y);
+				map_z = (int)floor(ray.origin.z);
+				ray.dir_x = dir.x;
+				ray.dir_y = dir.y;
+				ray.dir_z = dir.z;
+				ray.dist = 0;
+				step_x = (ray.dir_x > 0) ? (1) : (-1);
+				step_y = (ray.dir_y > 0) ? (1) : (-1);
+				step_z = (ray.dir_z > 0) ? (1) : (-1);
+
+				dir_x_fabs = abs(ray.dir_x);
+				dir_y_fabs = abs(ray.dir_y);
+				dir_z_fabs = abs(ray.dir_z);
+
+				delta_x = (dir_x_fabs < EPSILON) ? (INF) : (1 / dir_x_fabs);
+				delta_y = (dir_y_fabs < EPSILON) ? (INF) : (1 / dir_y_fabs);
+				delta_z = (dir_z_fabs < EPSILON) ? (INF) : (1 / dir_z_fabs);
+
+				max_x = (ray.dir_x < 0) ? (ray.origin.x - map_x) : (map_x + 1 - ray.origin.x);
+				max_x *= delta_x;
+
+				max_y = (ray.dir_y < 0) ? (ray.origin.y - map_y) : (map_y + 1 - ray.origin.y);
+				max_y *= delta_y;
+
+				max_z = (ray.dir_z < 0) ? (ray.origin.z - map_z) : (map_z + 1 - ray.origin.z);
+				max_z *= delta_z;
+
+				side = 0;
+
+				last_hit = (-1);
+				continue;
+				
+			}
 			if (last_hit != ray.id) {
 				ray.pixel.rgb += color.rgb * color.a * (1 - ray.pixel.a);
 				ray.pixel.a += color.a * (1 - ray.pixel.a);
@@ -413,6 +438,8 @@ void main(uint3 tid : SV_DispatchThreadID)
 	ray.dir_x = cam.fwd.x + cam.right.x * sx + cam.up.x * sy;
 	ray.dir_y = (cam.fwd.y + cam.right.y * sx + cam.up.y * sy);
 	ray.dir_z = cam.fwd.z + cam.right.z * sx + cam.up.z * sy;
+	ray.real_dist = 0;
+	ray.origin = cam.pos;
 
 
 	ray.has_hit = 0;

@@ -85,6 +85,8 @@ int main() {
 			place(i, 0, k, 1);
 		}
 	}
+	place(0, 1, 0, 3);
+	place(0, 1, 1, 4);
 	//if (ra_init())
 	//return 1;
 	if (init_render()) {

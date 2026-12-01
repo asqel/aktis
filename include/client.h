@@ -158,7 +158,6 @@ void client_draw_fail();
 
 #define BLOCK_MODEL_IS_CUSTOM ((uint32_t)1 << 24)
 #define BLOCK_MODEL_HAS_6_SIDE ((uint32_t)1 << 25)
-#define BLOCK_MODEL_IS_STAIR ((uint32_t)1 << 26)
 #define BLOCK_MODEL_TEX_X_SHIFT ((uint32_t)12)
 #define BLOCK_MODEL_TEX_Y_SHIFT ((uint32_t)0)
 #define BLOCK_MODEL_TEX_MASK ((uint32_t)0b111111111111)
