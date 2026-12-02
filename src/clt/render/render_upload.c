@@ -1,11 +1,8 @@
 #include "client.h"
 
-
-
-int upload_gpu_all_map()
-{
+int upload_gpu_all_map() {
 	const size_t total_chunk = render.render_distance * render.render_distance * render.render_distance;
-	const size_t bytes_per_chunk = (size_t)CHUNK_SIZE * CHUNK_SIZE * CHUNK_SIZE * sizeof(uint32_t);
+	const size_t bytes_per_chunk = (size_t)CHUNK_SIZE * CHUNK_SIZE * CHUNK_SIZE * sizeof(uint16_t);
 
 	SDL_GPUTransferBufferCreateInfo b_tbci = {0};
 	b_tbci.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
@@ -34,9 +31,10 @@ int upload_gpu_all_map()
 	uint16_t chunks = 0;
 	for (size_t i = 0; i < total_chunk; i++) {
 
-		if (clt.world.chunks[i].blocks){
+		printf("iii %lu %d %d\n", i, clt.world.width, clt.world.height);
+		if (i < clt.world.width * clt.world.width * clt.world.height && clt.world.chunks[i].blocks) {
 			memcpy(&chunks_ptr[i], &chunks, sizeof(uint16_t));
-			memcpy(&blocks_ptr[i * 4096], *clt.world.chunks[i].blocks, bytes_per_chunk);
+			memcpy(&blocks_ptr[chunks * 4096], *(clt.world.chunks[i].blocks), bytes_per_chunk);
 			chunks++;
 		}
 		else
@@ -90,7 +88,7 @@ int upload_gpu_all_map()
 int update_gpu_map() {
 	if (clt.world.dirty) {
 		const size_t total_chunk = render.render_distance * render.render_distance * render.render_distance;
-		const size_t bytes_per_chunk = (size_t)CHUNK_SIZE * CHUNK_SIZE * CHUNK_SIZE * sizeof(uint32_t);
+		const size_t bytes_per_chunk = (size_t)CHUNK_SIZE * CHUNK_SIZE * CHUNK_SIZE * sizeof(uint16_t);
 	
 		SDL_GPUCommandBuffer *cmd  = SDL_AcquireGPUCommandBuffer(render.dev);
 		SDL_GPUCopyPass *copy = SDL_BeginGPUCopyPass(cmd);

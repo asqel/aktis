@@ -27,7 +27,7 @@ typedef struct {
 } entity_t;
 
 typedef struct {
-	uint32_t (*blocks)[CHUNK_SIZE * CHUNK_SIZE * CHUNK_SIZE];
+	uint16_t (*blocks)[CHUNK_SIZE * CHUNK_SIZE * CHUNK_SIZE];
 	uint8_t dirty;
 
 	uint32_t entitites_alloc; // contains entities that collide with this chunk

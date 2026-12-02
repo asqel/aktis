@@ -8,6 +8,7 @@ typedef struct {
 	float up[4];
 	float A[2];
 	float B[2];
+	uint32_t render_distance;
 } camera_gpu_t;
 
 typedef struct {
@@ -48,6 +49,8 @@ int render_raycast(SDL_GPUCommandBuffer *cmd, GPUTexture_t *swap) {
 	cam.A[1] = -2.0 * tanHalf / render.base_height;
 	cam.B[0] = aspect * tanHalf / render.base_width - aspect * tanHalf;
 	cam.B[1] = -tanHalf / render.base_height + tanHalf;
+
+	cam.render_distance = render.render_distance;
 
 	SDL_PushGPUComputeUniformData(cmd, 0, &cam, sizeof(cam));
 

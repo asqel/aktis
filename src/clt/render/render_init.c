@@ -148,7 +148,7 @@ static int init_raycast_pipeline(void) {
 	cpi.entrypoint = "main";
 	cpi.format = SDL_GPU_SHADERFORMAT_SPIRV;
 	cpi.num_readonly_storage_textures = 1;
-	cpi.num_readonly_storage_buffers = 2;
+	cpi.num_readonly_storage_buffers = 3;
 	cpi.num_readwrite_storage_textures = 1;
 	cpi.num_uniform_buffers = 1;
 	cpi.threadcount_x = 8;

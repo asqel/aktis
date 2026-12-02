@@ -1,15 +1,6 @@
-#ifndef WORLD_W
-#define WORLD_W 2
-#endif
-#ifndef WORLD_H
-#define WORLD_H 2
-#endif
-
 #define TILE_SIZE 32
 #define EPSILON (0.00001f)
 #define INF (1e30f)
-
-static const int3 WORLD_SIZE = int3(WORLD_W * 16, WORLD_H * 16, WORLD_W * 16);
 
 struct Cam {
 	float4 pos;
@@ -18,6 +9,7 @@ struct Cam {
 	float4 up;
 	float2 A;
 	float2 B;
+	uint render_distance;
 };
 
 struct ray_t {
@@ -63,11 +55,15 @@ struct block_model_t {
 Texture2D<float4> atlas : register(t0, space0);
 
 [[vk::binding(1, 0)]]
-StructuredBuffer<uint> blocks : register(t1, space0);
-
+StructuredBuffer<block_model_t> block_models : register(t1, space0);
 
 [[vk::binding(2, 0)]]
-StructuredBuffer<block_model_t> block_models : register(t2, space0);
+StructuredBuffer<uint> blocks: register(t2, space0); // list of u16*
+
+[[vk::binding(3, 0)]]
+StructuredBuffer<uint> chunks: register(t3, space0); // list of u16* points to blocks * 16 * 16 * 16
+
+
 
 [[vk::binding(0, 1), vk::image_format("rgba8")]]
 RWTexture2D<float4> outImage : register(u0, space1);
@@ -77,13 +73,26 @@ ConstantBuffer<Cam> cam : register(b0, space2);
 
 uint get_block_at(int3 c) {
 	int3 ch = c >> 4;
-	if (ch.x >= WORLD_W || ch.y >= WORLD_H || ch.z >= WORLD_W || ch.x < 0 || ch.y < 0 || ch.z < 0)
+	if (ch.x >= cam.render_distance || ch.y >= cam.render_distance || ch.z >= cam.render_distance || ch.x < 0 || ch.y < 0 || ch.z < 0)
 		return 0;
+	//if (ch.x > 0 || ch.y > 0 || ch.z > 0)
+	//	return 0;
 	int3 l = c & 15;
 
-	int chunkIdx = ch.y * WORLD_W * WORLD_W + ch.z * WORLD_W + ch.x;
+	int chunkIdx = ch.y * cam.render_distance * cam.render_distance + ch.z * cam.render_distance + ch.x;
+	uint block_start = chunks[chunkIdx];
+	if (chunkIdx & 1)
+		block_start >>= 16;
+	block_start &= 0xffff;
+	if (block_start == 0xffff)
+		return 5;
+	
 	int local = (l.y << 8) | (l.z << 4) | l.x;
-	return blocks[(chunkIdx << 12) + local];
+	uint block = blocks[(block_start * 4096)/2 + (local >> 1)];
+	if (local & 1)
+		block >>= 16;
+	block &= 0xffff;
+	return block;
 }
 
 static bool get_aabb_hit(inout ray_t ray, int side, uint id, int3 map_co, AABB_t hitbox) {
@@ -399,11 +408,11 @@ static void cast_ray(inout ray_t ray, int map_x, int map_y, int map_z) {
 		}
 		if (ray.dist > render_distance)
 			break;
-		if ((ray.dir_x < 0 && map_x < 0) || (ray.dir_x > 0 && map_x >= WORLD_W * 16))
+		if ((ray.dir_x < 0 && map_x < 0) || (ray.dir_x > 0 && map_x >= cam.render_distance * 16))
 			break;
-		if ((ray.dir_y < 0 && map_y < 0) || (ray.dir_y > 0 && map_y >= WORLD_H * 16))
+		if ((ray.dir_y < 0 && map_y < 0) || (ray.dir_y > 0 && map_y >= cam.render_distance * 16))
 			break;
-		if ((ray.dir_z < 0 && map_z < 0) || (ray.dir_z > 0 && map_z >= WORLD_W * 16))
+		if ((ray.dir_z < 0 && map_z < 0) || (ray.dir_z > 0 && map_z >= cam.render_distance * 16))
 			break;
 	}
 }

@@ -16,7 +16,7 @@ void place(int x, int y, int z, uint32_t block) {
 		return ;
 	chunk_t *chunk = &clt.world.chunks[CHUNK_OFFSET(cx, cy, cz, clt.world.width)];
 	if (!chunk->blocks) {
-		chunk->blocks = malloc(sizeof(uint32_t) * CHUNK_SIZE * CHUNK_SIZE * CHUNK_SIZE);
+		chunk->blocks = malloc(sizeof(uint16_t) * CHUNK_SIZE * CHUNK_SIZE * CHUNK_SIZE);
 		if (!chunk->blocks)
 			return ;
 		for (size_t i = 0; i < CHUNK_SIZE * CHUNK_SIZE * CHUNK_SIZE; i++)
@@ -69,24 +69,24 @@ int client_set_world_size(size_t width, size_t height) {
 
 int main() {
 	init_blocks();
-	client_set_world_size(2, 2);
-	place_tree(10, 0, 10);
-	for (int i = 0; i < 10; i++) {
-		for (int k = 0; k < 10; k++) {
-			place(8+i, 1+k, 7, 2);
-			place(8+i, 1+k, 4, 2);
-		}
-	}
-	for (int i = 0; i < 20; i++) {
-		place(20, i*2 + 1, 20, 2);
-	}
-	for (int i = 0; i < clt.world.width * 16; i++) {
-		for (int k = 0; k < clt.world.width * 16; k++) {
-			place(i, 0, k, 1);
-		}
-	}
-	place(0, 1, 0, 3);
-	place(0, 1, 1, 4);
+	client_set_world_size(4, 4);
+	//place_tree(10, 0, 10);
+	//for (int i = 0; i < 10; i++) {
+	//	for (int k = 0; k < 10; k++) {
+	//		place(8+i, 1+k, 7, 2);
+	//		place(8+i, 1+k, 4, 2);
+	//	}
+	//}
+	//for (int i = 0; i < 20; i++) {
+	//	place(20, i*2 + 1, 20, 2);
+	//}
+	//for (int i = 0; i < clt.world.width * 16; i++) {
+	//	for (int k = 0; k < clt.world.width * 16; k++) {
+	//		place(i, 0, k, 1);
+	//	}
+	//}
+	//place(0, 1, 0, 3);
+	//place(0, 1, 1, 4);
 	//if (ra_init())
 	//return 1;
 	if (init_render()) {
