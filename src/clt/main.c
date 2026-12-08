@@ -133,7 +133,7 @@ int main() {
 				if (ev.key.scancode == SDL_SCANCODE_ESCAPE)
 					SDL_SetWindowRelativeMouseMode(render.win, !SDL_GetWindowRelativeMouseMode(render.win));
 				if (ev.key.scancode == SDL_SCANCODE_P)
-					place(render.cam.x, render.cam.y, render.cam.z, 5 | ((rand() % 4) << 12));
+					place(render.cam.x, render.cam.y, render.cam.z, 1);
 			}
 			if (ev.type == SDL_EVENT_MOUSE_MOTION) {
 				render.cam.pitch -= ev.motion.yrel * 0.002;

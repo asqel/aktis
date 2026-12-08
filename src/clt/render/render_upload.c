@@ -29,17 +29,37 @@ int upload_gpu_all_map() {
 	}
 	
 	uint16_t chunks = 0;
-	for (size_t i = 0; i < total_chunk; i++) {
+	uint32_t offest = 0;
+	for (int y = 0; y < (int)render.render_distance; y++) {
+		for (int z = 0; z < (int)render.render_distance; z++) {
+			for (int x = 0; x < (int)render.render_distance; x++) {
+				int real_x = x + render.cam.x / CHUNK_SIZE - render.render_distance / 2;
+				int real_y = y + render.cam.y / CHUNK_SIZE - render.render_distance / 2;
+				int real_z = z + render.cam.z / CHUNK_SIZE - render.render_distance / 2;
 
-		printf("iii %lu %d %d\n", i, clt.world.width, clt.world.height);
-		if (i < clt.world.width * clt.world.width * clt.world.height && clt.world.chunks[i].blocks) {
-			memcpy(&chunks_ptr[i], &chunks, sizeof(uint16_t));
-			memcpy(&blocks_ptr[chunks * 4096], *(clt.world.chunks[i].blocks), bytes_per_chunk);
-			chunks++;
+				if (real_x >= 0 && real_y >= 0 && real_z >= 0
+					&& real_x < clt.world.width && real_y < clt.world.height &&  real_z < clt.world.width
+					&& clt.world.chunks[real_x + real_z * clt.world.width + real_y * clt.world.width * clt.world.width].blocks) {
+				
+					memcpy(&chunks_ptr[offest], &chunks, sizeof(uint16_t));
+					memcpy(&blocks_ptr[chunks * 4096], *(clt.world.chunks[real_x + real_z * clt.world.width + real_y * clt.world.width * clt.world.width].blocks), bytes_per_chunk);
+					chunks++;
+				}
+				else
+					memset(&chunks_ptr[offest], 0xff, sizeof(uint16_t));
+				offest++;
+			}
 		}
-		else
-			memset(&chunks_ptr[i], 0xff, sizeof(uint16_t));
 	}
+	//for (size_t i = 0; i < total_chunk; i++) {
+	//	if (i < clt.world.width * clt.world.width * clt.world.height && clt.world.chunks[i].blocks) {
+	//		memcpy(&chunks_ptr[i], &chunks, sizeof(uint16_t));
+	//		memcpy(&blocks_ptr[chunks * 4096], *(clt.world.chunks[i].blocks), bytes_per_chunk);
+	//		chunks++;
+	//	}
+	//	else
+	//		memset(&chunks_ptr[i], 0xff, sizeof(uint16_t));
+	//}
 	
 	SDL_UnmapGPUTransferBuffer(render.dev, blocks_transfer_buffer);
 	SDL_UnmapGPUTransferBuffer(render.dev, chunks_transfer_buffer);

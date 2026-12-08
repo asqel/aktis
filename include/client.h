@@ -73,8 +73,11 @@ typedef struct {
 	SDL_GPUTexture *raycast_texture;
 	uint16_t raycast_width;
 	uint16_t raycast_height;
+
+	uint16_t *block_gpu;
 	SDL_GPUBuffer *blocks_buffer;
 	SDL_GPUTransferBuffer *blocks_transfer_buffer;
+	uint16_t *chunk_gpu;
 	SDL_GPUBuffer *chunks_buffer;
 	SDL_GPUTransferBuffer *chunks_transfer_buffer;
 

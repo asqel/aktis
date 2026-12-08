@@ -4,25 +4,24 @@ renderer_t render = {0};
 
 static int init_gpu_map_buffer(void) {
 	const uint32_t total_chunk = render.render_distance * render.render_distance * render.render_distance;
-	const uint32_t bytes_per_chunk = (size_t)CHUNK_SIZE * CHUNK_SIZE * CHUNK_SIZE * sizeof(uint32_t);
+	const uint32_t bytes_per_chunk = CHUNK_SIZE * CHUNK_SIZE * CHUNK_SIZE * sizeof(uint16_t);
 
 	SDL_GPUBufferCreateInfo blocks_bci = {
 		.usage = SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_READ,
 		.size = total_chunk * bytes_per_chunk,
 	};
 	render.blocks_buffer = SDL_CreateGPUBuffer(render.dev, &blocks_bci);
-	if (!render.blocks_buffer) {
-		SDL_Log("SDL_CreateGPUBuffer, error: %s", SDL_GetError());
-		return 0;
-	}
+	render.block_gpu = malloc(blocks_bci.size * sizeof(uint16_t));
 
 	SDL_GPUBufferCreateInfo chunk_bci = {
 		.usage = SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_READ,
 		.size = sizeof(uint16_t) * total_chunk,
 	};
 	render.chunks_buffer = SDL_CreateGPUBuffer(render.dev, &chunk_bci);
-	if (!render.chunks_buffer) {
-		SDL_Log("SDL_CreateGPUBuffer, error: %s", SDL_GetError());
+	render.chunk_gpu = malloc(chunk_bci.size * sizeof(uint16_t));
+
+	if (!render.chunks_buffer || !render.blocks_buffer || !render.block_gpu || !render.chunk_gpu) {
+		SDL_Log("SDL_CreateGPUBuffer or malloc, error: %s", SDL_GetError());
 		return 0;
 	}
 
