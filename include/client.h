@@ -66,17 +66,13 @@ typedef struct {
 	camera_t cam;
 	size_t render_distance;
 
-	size_t width;
-	size_t height;
-	
-	size_t base_width;
-	size_t base_height;
-	
 	SDL_Window *win;
 	SDL_GPUDevice *dev;
 	
 	SDL_GPUComputePipeline *raycast_pipeline;
 	SDL_GPUTexture *raycast_texture;
+	uint16_t raycast_width;
+	uint16_t raycast_height;
 	SDL_GPUBuffer *blocks_buffer;
 	SDL_GPUTransferBuffer *blocks_transfer_buffer;
 	SDL_GPUBuffer *chunks_buffer;
@@ -126,6 +122,7 @@ int render_start();
 void render_end();
 int render_raycast(SDL_GPUCommandBuffer *cmd, GPUTexture_t *swap);
 void render_texture(GPUTexture_t *texture, SDL_FRect *src, SDL_FRect *dest, uint32_t tint);
+int render_set_size(int width, int height);
 
 void client_draw();
 void client_update();
@@ -158,6 +155,7 @@ void client_draw_fail();
 
 #define BLOCK_MODEL_IS_CUSTOM ((uint32_t)1 << 24)
 #define BLOCK_MODEL_HAS_6_SIDE ((uint32_t)1 << 25)
+#define BLOCK_MODEL_IS_MIRROR ((uint32_t)1 << 26)
 #define BLOCK_MODEL_TEX_X_SHIFT ((uint32_t)12)
 #define BLOCK_MODEL_TEX_Y_SHIFT ((uint32_t)0)
 #define BLOCK_MODEL_TEX_MASK ((uint32_t)0b111111111111)

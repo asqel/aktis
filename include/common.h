@@ -14,7 +14,10 @@
 #define CHUNK_OFFSET(CX, CY, CZ, WIDTH) (CY * WIDTH * WIDTH + CZ * WIDTH + CX)
 #define COORD_TO_BLOCK(X, Y, Z) ((COORD_OFFSET(Y) << 8) | (COORD_OFFSET(Z) << 4) | COORD_OFFSET(X))
 
-#define RAD(X) ((X) * M_PI / 180.0)
+#define FATAL(MSG) (fputs(MSG, stderr), abort())
+#define FATALF(FMT, ...) (fprintf(stderr, FMT "\n", __VA_ARGS__), abort())
+#define DEBUG_EXPR(FMT, EXPR) (printf("DEBUG: %s -> " FMT, #EXPR, (EXPR)))
+#define DEBUG_LINEF(FMT, ...) (printf("DEBUG[%s:%d]: " FMT, __FILE__, __LINE__, __VA_ARGS__))
 
 typedef struct {
 	float x;

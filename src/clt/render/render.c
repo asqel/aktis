@@ -26,7 +26,7 @@ int render_raycast(SDL_GPUCommandBuffer *cmd, GPUTexture_t *swap) {
 
 	const float fov = 70.f * (float)M_PI / 180.f;
 	const float tanHalf = tanf(fov * 0.5f);
-	const float aspect  = (float)render.base_width / (float)render.base_height;
+	const float aspect  = (float)render.raycast_width / (float)render.raycast_height;
 
 	camera_gpu_t cam = {0};
 	cam.pos[0] = render.cam.x;
@@ -45,10 +45,10 @@ int render_raycast(SDL_GPUCommandBuffer *cmd, GPUTexture_t *swap) {
 	cam.up[1] = render.cam.pitch_cos;
 	cam.up[2] = -render.cam.pitch_sin * render.cam.yaw_sin;
 
-	cam.A[0] = 2.0 * aspect * tanHalf / render.base_width;
-	cam.A[1] = -2.0 * tanHalf / render.base_height;
-	cam.B[0] = aspect * tanHalf / render.base_width - aspect * tanHalf;
-	cam.B[1] = -tanHalf / render.base_height + tanHalf;
+	cam.A[0] = 2.0 * aspect * tanHalf / render.raycast_width;
+	cam.A[1] = -2.0 * tanHalf / render.raycast_height;
+	cam.B[0] = aspect * tanHalf / render.raycast_width - aspect * tanHalf;
+	cam.B[1] = -tanHalf / render.raycast_height + tanHalf;
 
 	cam.render_distance = render.render_distance;
 
@@ -67,20 +67,20 @@ int render_raycast(SDL_GPUCommandBuffer *cmd, GPUTexture_t *swap) {
 	SDL_BindGPUComputeStorageBuffers(pass, 1, &render.blocks_buffer, 1);
 	SDL_BindGPUComputeStorageBuffers(pass, 2, &render.chunks_buffer, 1);
 
-	SDL_DispatchGPUCompute(pass, (render.base_width + 7) / 8, (render.base_height + 7) / 8, 1);
+	SDL_DispatchGPUCompute(pass, (render.raycast_width + 7) / 8, (render.raycast_height + 7) / 8, 1);
 	SDL_EndGPUComputePass(pass);
 
 	
-	float scale = SDL_min((float)swap->width / render.base_width, (float)swap->height  / render.base_height);
+	float scale = SDL_min((float)swap->width / render.raycast_width, (float)swap->height  / render.raycast_height);
 
 	SDL_GPUBlitInfo blit = {0};
 	blit.source.texture	= render.raycast_texture;
-	blit.source.w = render.base_width;
-	blit.source.h = render.base_height;
+	blit.source.w = render.raycast_width;
+	blit.source.h = render.raycast_height;
 
 	blit.destination.texture = swap->tex;
-	blit.destination.w = render.base_width * scale;
-	blit.destination.h = render.base_height * scale;
+	blit.destination.w = render.raycast_width * scale;
+	blit.destination.h = render.raycast_height * scale;
 
 	blit.load_op = SDL_GPU_LOADOP_DONT_CARE;
 	blit.filter = SDL_GPU_FILTER_NEAREST;
@@ -145,4 +145,26 @@ void render_end() {
 	if (!SDL_SubmitGPUCommandBuffer(render.gpu_cmd)) {
 		SDL_Log("Submit : %s", SDL_GetError());
 	}
+}
+
+int render_set_size(int width, int height) {
+	if (width < 0 || height < 0)
+		return 1;
+	SDL_GPUTextureCreateInfo info = {0};
+	info.type = SDL_GPU_TEXTURETYPE_2D;
+	info.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+	info.usage = SDL_GPU_TEXTUREUSAGE_COMPUTE_STORAGE_WRITE | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+	info.width = width;
+	info.height = height;
+	info.layer_count_or_depth = 1;
+	info.num_levels = 1;
+	SDL_GPUTexture *texture = SDL_CreateGPUTexture(render.dev, &info);
+	if (!texture)
+		return 1;
+	
+	SDL_ReleaseGPUTexture(render.dev, render.raycast_texture);
+	render.raycast_texture = texture;
+	render.raycast_width = width;
+	render.raycast_height = height;
+	return 0;
 }

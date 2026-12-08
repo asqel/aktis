@@ -1,5 +1,14 @@
 #include "client.h"
 
+void test(SDL_Event *ev) {
+	if (ev->type != SDL_EVENT_KEY_DOWN)
+		return ;
+	if (ev->key.scancode == SDL_SCANCODE_H)
+		render_set_size(1920/4, 1080/4);
+	else if (ev->key.scancode == SDL_SCANCODE_C)
+		render_set_size(400, 300);
+}
+
 void on_key_start(SDL_Event *ev) {
 	if (ev->type != SDL_EVENT_KEY_DOWN)
 		return ;
@@ -64,6 +73,7 @@ void on_key_ingame(SDL_Event *ev) {
 }
 
 void clt_on_key(SDL_Event *ev) {
+	test(ev);
 	switch (clt.state) {
 		case CLT_INGAME:
 			on_key_ingame(ev);

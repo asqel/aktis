@@ -21,7 +21,7 @@ int upload_gpu_all_map() {
 		return 0;
 	}
 	uint16_t *blocks_ptr = SDL_MapGPUTransferBuffer(render.dev, blocks_transfer_buffer, false);
-	uint16_t *chunks_ptr = SDL_MapGPUTransferBuffer(render.dev, blocks_transfer_buffer, false);
+	uint16_t *chunks_ptr = SDL_MapGPUTransferBuffer(render.dev, chunks_transfer_buffer, false);
 	if (!blocks_ptr || !chunks_ptr) {
 		SDL_Log("upload_gpu_map: map: %s", SDL_GetError());
 		SDL_ReleaseGPUTransferBuffer(render.dev, blocks_transfer_buffer);

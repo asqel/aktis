@@ -161,16 +161,7 @@ static int init_raycast_pipeline(void) {
 		return 0;
 	}
 
-	SDL_GPUTextureCreateInfo tci = {0};
-	tci.type = SDL_GPU_TEXTURETYPE_2D;
-	tci.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
-	tci.usage = SDL_GPU_TEXTUREUSAGE_COMPUTE_STORAGE_WRITE | SDL_GPU_TEXTUREUSAGE_SAMPLER;
-	tci.width = render.base_width;
-	tci.height = render.base_height;
-	tci.layer_count_or_depth = 1;
-	tci.num_levels = 1;
-	render.raycast_texture = SDL_CreateGPUTexture(render.dev, &tci);
-	if (!render.raycast_texture) {
+	if (render_set_size(1920/4, 1080/4)) {
 		SDL_Log("SDL_CreateGPUTexture, error: %s", SDL_GetError());
 		return 0;
 	}
@@ -257,9 +248,6 @@ int init_image_sampler(void) {
 
 int init_render() {
 
-	render.base_width = (1920/2);
-	render.base_height = (1080/2);
-
 	int res = 0;
 	res = SDL_Init(SDL_INIT_VIDEO);
 	if (!res) {
@@ -328,4 +316,3 @@ int init_render() {
 
 	return 0;
 }
-

@@ -44,14 +44,20 @@ void set_block_texture(uint16_t id, uint16_t x, uint16_t y, int has_6_side) {
 
 void init_blocks() {
 	//set_block_model(5, (uint8_t[]){0, 0, 0, 255, 255 / 2, 255});
-	set_block_texture(1, 32, 0, 0);
-	set_block_texture(2, 64, 0, 0);
-	set_block_texture(5, 64, 0, 0);
-	//set_block_model(2, 0.0, 0.0, 0.4, 1.0, 1.0, 1.0);
-	block_count = 6;
+	set_block_texture(1, 1, 0, 0);
+	set_block_texture(2, 2, 0, 0);
+	set_block_texture(5, 2, 0, 0);
+	set_block_model(2, 0.0, 0.0, 0.4, 1.0, 1.0, 1.0);
+	set_block_model(2, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0/32);
 
-	set_block_texture(3, 32, 0, 0);
-	set_block_texture(4, 32, 0, 0);
+	set_block_texture(3, 1, 0, 0);
+	set_block_texture(4, 1, 0, 0);
 	set_block_model_i(3, (uint8_t[]){0, 0, 0, 255, 255 / 2, 255});
 	set_block_model_i(4, (uint8_t[]){0, 0, 0, 255, 255 / 2+1, 255});
+	block_count = 10;
+
+	set_block_texture(6, 2, 0, 0);
+	set_block_texture(7, 3, 0, 0);
+	set_block_texture(8, 2, 1, 0);
+	set_block_texture(9, 3, 1, 0);
 }
