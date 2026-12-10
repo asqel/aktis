@@ -133,7 +133,7 @@ int main() {
 				if (ev.key.scancode == SDL_SCANCODE_ESCAPE)
 					SDL_SetWindowRelativeMouseMode(render.win, !SDL_GetWindowRelativeMouseMode(render.win));
 				if (ev.key.scancode == SDL_SCANCODE_P)
-					place(render.cam.x, render.cam.y, render.cam.z, 1);
+					place(20, render.cam.y, 20, 1);
 			}
 			if (ev.type == SDL_EVENT_MOUSE_MOTION) {
 				render.cam.pitch -= ev.motion.yrel * 0.002;
@@ -200,7 +200,8 @@ int main() {
 
 		uint32_t frame_time = SDL_GetTicks() - t0;
 		if (frame_time)
-			printf("%u\n", 1000 / frame_time);
+			//printf("%u\n", 1000 / frame_time);
+			;
 
 		//if (frame_time < FPS_MS)
 			//SDL_Delay(FPS_MS - frame_time);

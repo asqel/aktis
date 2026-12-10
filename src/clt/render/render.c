@@ -22,7 +22,7 @@ typedef struct {
 } sprite_gpu_t;
 
 int render_raycast(SDL_GPUCommandBuffer *cmd, GPUTexture_t *swap) {
-	//update_gpu_map();
+	update_gpu_map();
 
 	const float fov = 70.f * (float)M_PI / 180.f;
 	const float tanHalf = tanf(fov * 0.5f);

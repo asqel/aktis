@@ -11,16 +11,15 @@ static int init_gpu_map_buffer(void) {
 		.size = total_chunk * bytes_per_chunk,
 	};
 	render.blocks_buffer = SDL_CreateGPUBuffer(render.dev, &blocks_bci);
-	render.block_gpu = malloc(blocks_bci.size * sizeof(uint16_t));
 
 	SDL_GPUBufferCreateInfo chunk_bci = {
 		.usage = SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_READ,
 		.size = sizeof(uint16_t) * total_chunk,
 	};
 	render.chunks_buffer = SDL_CreateGPUBuffer(render.dev, &chunk_bci);
-	render.chunk_gpu = malloc(chunk_bci.size * sizeof(uint16_t));
+	render.chunk_gpu = malloc(chunk_bci.size * sizeof(gpu_chunk_t));
 
-	if (!render.chunks_buffer || !render.blocks_buffer || !render.block_gpu || !render.chunk_gpu) {
+	if (!render.chunks_buffer || !render.blocks_buffer || !render.chunk_gpu) {
 		SDL_Log("SDL_CreateGPUBuffer or malloc, error: %s", SDL_GetError());
 		return 0;
 	}
@@ -135,6 +134,10 @@ static int init_models_buffers() {
 }
 
 static int init_raycast_pipeline(void) {
+	if (render_set_size(1920/2, 1080/2)) {
+		SDL_Log("SDL_CreateGPUTexture, error: %s", SDL_GetError());
+		return 0;
+	}
 	size_t code_size = 0;
 	void *code = SDL_LoadFile("raycast.comp.spv", &code_size);
 	if (!code) {
@@ -157,11 +160,6 @@ static int init_raycast_pipeline(void) {
 	SDL_free(code);
 	if (!render.raycast_pipeline) {
 		SDL_Log("SDL_CreateGPUComputePipeline, error: %s", SDL_GetError());
-		return 0;
-	}
-
-	if (render_set_size(1920/4, 1080/4)) {
-		SDL_Log("SDL_CreateGPUTexture, error: %s", SDL_GetError());
 		return 0;
 	}
 	return 1;

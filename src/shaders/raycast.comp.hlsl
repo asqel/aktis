@@ -77,8 +77,9 @@ uint get_block_at(int3 c) {
 	if (c.x < 0 || c.y < 0 || c.z < 0)
 		return 0;
 	int3 ch = c >> 4;
+	ch += cam.render_distance / 2;
 	if (ch.x >= cam.render_distance || ch.y >= cam.render_distance || ch.z >= cam.render_distance)
-		return 0;
+        return 0;
 	//if (ch.x > 0 || ch.y > 0 || ch.z > 0)
 	//	return 0;
 	int3 l = c & 15;
@@ -453,7 +454,7 @@ void main(uint3 tid : SV_DispatchThreadID)
 
 	cast_ray(ray, map_x, map_y, map_z);
 
-	if (ray.has_hit)
+	if (ray.has_hit || 1)
 		outImage[uint2(px)] = ray.pixel;
 	else {
 		float3 dir = float3(ray.dir_x, ray.dir_y, ray.dir_z);

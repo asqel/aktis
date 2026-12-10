@@ -28,38 +28,41 @@ int upload_gpu_all_map() {
 		return 0;
 	}
 	
-	uint16_t chunks = 0;
-	uint32_t offest = 0;
+
+	uint16_t block_start = 0;
+	uint32_t chunk_idx = 0;
 	for (int y = 0; y < (int)render.render_distance; y++) {
 		for (int z = 0; z < (int)render.render_distance; z++) {
 			for (int x = 0; x < (int)render.render_distance; x++) {
 				int real_x = x + render.cam.x / CHUNK_SIZE - render.render_distance / 2;
 				int real_y = y + render.cam.y / CHUNK_SIZE - render.render_distance / 2;
 				int real_z = z + render.cam.z / CHUNK_SIZE - render.render_distance / 2;
-
-				if (real_x >= 0 && real_y >= 0 && real_z >= 0
-					&& real_x < clt.world.width && real_y < clt.world.height &&  real_z < clt.world.width
-					&& clt.world.chunks[real_x + real_z * clt.world.width + real_y * clt.world.width * clt.world.width].blocks) {
+				render.chunk_gpu[chunk_idx].x = real_x;
+				render.chunk_gpu[chunk_idx].y = real_y;
+				render.chunk_gpu[chunk_idx].z = real_z;
 				
-					memcpy(&chunks_ptr[offest], &chunks, sizeof(uint16_t));
-					memcpy(&blocks_ptr[chunks * 4096], *(clt.world.chunks[real_x + real_z * clt.world.width + real_y * clt.world.width * clt.world.width].blocks), bytes_per_chunk);
-					chunks++;
+				if (real_x < 0 || real_y < 0 || real_z < 0)
+					goto empty;
+				if (real_x >= clt.world.width || real_y >= clt.world.height || real_z >= clt.world.width)
+					goto empty;
+				
+				chunk_t *chunk = &clt.world.chunks[real_x + real_z * clt.world.width + real_y * clt.world.width * clt.world.width];
+				if (chunk->blocks) {
+					memcpy(&chunks_ptr[chunk_idx], &block_start, sizeof(uint16_t));
+					memcpy(&render.chunk_gpu[chunk_idx].start, &block_start, sizeof(uint16_t));
+					memcpy(&blocks_ptr[block_start * 4096], *(chunk->blocks), bytes_per_chunk);
+					//chunk->dirty = 0;
+					block_start++;
+					chunk_idx++;
+					continue;
 				}
-				else
-					memset(&chunks_ptr[offest], 0xff, sizeof(uint16_t));
-				offest++;
+				empty:
+					memset(&chunks_ptr[chunk_idx], 0xff, sizeof(uint16_t));
+					memset(&render.chunk_gpu[chunk_idx].start, 0xff, sizeof(uint16_t));
+					chunk_idx++;
 			}
 		}
 	}
-	//for (size_t i = 0; i < total_chunk; i++) {
-	//	if (i < clt.world.width * clt.world.width * clt.world.height && clt.world.chunks[i].blocks) {
-	//		memcpy(&chunks_ptr[i], &chunks, sizeof(uint16_t));
-	//		memcpy(&blocks_ptr[chunks * 4096], *(clt.world.chunks[i].blocks), bytes_per_chunk);
-	//		chunks++;
-	//	}
-	//	else
-	//		memset(&chunks_ptr[i], 0xff, sizeof(uint16_t));
-	//}
 	
 	SDL_UnmapGPUTransferBuffer(render.dev, blocks_transfer_buffer);
 	SDL_UnmapGPUTransferBuffer(render.dev, chunks_transfer_buffer);
@@ -106,40 +109,120 @@ int upload_gpu_all_map() {
 }
 
 int update_gpu_map() {
-	if (clt.world.dirty) {
-		const size_t total_chunk = render.render_distance * render.render_distance * render.render_distance;
-		const size_t bytes_per_chunk = (size_t)CHUNK_SIZE * CHUNK_SIZE * CHUNK_SIZE * sizeof(uint16_t);
-	
-		SDL_GPUCommandBuffer *cmd  = SDL_AcquireGPUCommandBuffer(render.dev);
-		SDL_GPUCopyPass *copy = SDL_BeginGPUCopyPass(cmd);
-		for (size_t i = 0; i < total_chunk; i++) {
-			if (clt.world.chunks[i].dirty){
-				uint8_t *ptr = SDL_MapGPUTransferBuffer(render.dev, render.blocks_transfer_buffer, true);
+	if (!clt.world.dirty)
+		return 0;
+	const size_t total_chunk = render.render_distance * render.render_distance * render.render_distance;
+	const size_t bytes_per_chunk = CHUNK_SIZE * CHUNK_SIZE * CHUNK_SIZE * sizeof(uint16_t);
 
-				if (clt.world.chunks[i].blocks)
-					SDL_memcpy(ptr, *clt.world.chunks[i].blocks, bytes_per_chunk);
-				else
-					SDL_memset(ptr, 0, bytes_per_chunk);
+	SDL_GPUCommandBuffer *cmd  = SDL_AcquireGPUCommandBuffer(render.dev);
+	SDL_GPUCopyPass *copy = SDL_BeginGPUCopyPass(cmd);
+	uint16_t block_start = 0;
+	uint32_t chunk_idx = 0;
+	for (int y = 0; y < (int)render.render_distance; y++) {
+		for (int z = 0; z < (int)render.render_distance; z++) {
+			for (int x = 0; x < (int)render.render_distance; x++) {
+				int real_x = x + render.cam.x / CHUNK_SIZE - render.render_distance / 2;
+				int real_y = y + render.cam.y / CHUNK_SIZE - render.render_distance / 2;
+				int real_z = z + render.cam.z / CHUNK_SIZE - render.render_distance / 2;
+
+				if (real_x < 0 || real_y < 0 || real_z < 0) {
+					chunk_idx++;
+					continue;
+				}
+				if (real_x >= clt.world.width || real_y >= clt.world.height || real_z >= clt.world.width) {
+					chunk_idx++;
+					continue;
+				}
+				chunk_t *chunk = &clt.world.chunks[real_x + real_z * clt.world.width + real_y * clt.world.width * clt.world.width];
 				
-				SDL_GPUTransferBufferLocation src;
-				src.transfer_buffer = render.blocks_transfer_buffer;
-				src.offset = 0;
+				if (chunk->dirty) {
+					if (chunk->blocks && render.chunk_gpu[chunk_idx].start != 0xffff) {
+						uint8_t *ptr = SDL_MapGPUTransferBuffer(render.dev, render.blocks_transfer_buffer, true);
+						if (!ptr){
+							chunk_idx++;
+							continue;
+						}
 
-				SDL_GPUBufferRegion dst = {
-					.buffer = render.blocks_buffer,
-					.offset = bytes_per_chunk * i,
-					.size = (Uint32)bytes_per_chunk,
-				};
+						memcpy(ptr, *(chunk->blocks), bytes_per_chunk);
 
-				SDL_UploadToGPUBuffer(copy, &src, &dst, false);
-				clt.world.chunks[i].dirty = 0;
+						SDL_UnmapGPUTransferBuffer(render.dev, render.blocks_transfer_buffer);
+
+						SDL_GPUTransferBufferLocation src;
+							src.transfer_buffer = render.blocks_transfer_buffer;
+							src.offset = 0;
+
+						SDL_GPUBufferRegion dst = {
+							.buffer = render.blocks_buffer,
+							.offset = render.chunk_gpu[chunk_idx].start * bytes_per_chunk,
+							.size = (Uint32)bytes_per_chunk,
+						};
+
+						SDL_UploadToGPUBuffer(copy, &src, &dst, false);
+						chunk->dirty = 0;
+						
+					}
+
+
+
+
+					//memcpy(&chunks_ptr[chunk_idx], &block_start, sizeof(uint16_t));
+					//memcpy(&render.chunk_gpu[chunk_idx], &block_start, sizeof(uint16_t));
+					//memcpy(&blocks_ptr[block_start * 4096], *(chunk->blocks), bytes_per_chunk);
+					//block_start++;
+					//chunk_idx++;
+				}
+				chunk_idx++;
 			}
 		}
-		clt.world.dirty = 0;
-		SDL_EndGPUCopyPass(copy);
-		SDL_SubmitGPUCommandBuffer(cmd);
-	
-		SDL_WaitForGPUIdle(render.dev);
 	}
+	// for (int y = 0; y < (int)render.render_distance; y++) {
+	// 	for (int z = 0; z < (int)render.render_distance; z++) {
+	// 		for (int x = 0; x < (int)render.render_distance; x++) {
+	// 			int real_x = x + render.cam.x / CHUNK_SIZE - render.render_distance / 2;
+	// 			int real_y = y + render.cam.y / CHUNK_SIZE - render.render_distance / 2;
+	// 			int real_z = z + render.cam.z / CHUNK_SIZE - render.render_distance / 2;
+				
+	// 			if (real_x < 0 || real_y < 0 || real_z < 0)
+	// 				continue;
+	// 			if (real_x >= clt.world.width || real_y >= clt.world.height || real_z >= clt.world.width)
+	// 				continue;
+	// 			chunk_t *chunk = &clt.world.chunks[real_x + real_z * clt.world.width + real_y * clt.world.width * clt.world.width];
+	// 			if (!chunk->dirty) {
+					
+	// 			}
+	// 			if (chunk->dirty) {
+					
+	// 				uint8_t *ptr = SDL_MapGPUTransferBuffer(render.dev, render.blocks_transfer_buffer, true);
+
+	// 				if (clt.world.chunks[real_x + real_z * clt.world.width + real_y * clt.world.width * clt.world.width].blocks)
+	// 					SDL_memcpy(ptr, *clt.world.chunks[i].blocks, bytes_per_chunk);
+	// 				else
+	// 					SDL_memset(ptr, 0, bytes_per_chunk);
+
+	// 				SDL_GPUTransferBufferLocation src;
+	// 				src.transfer_buffer = render.blocks_transfer_buffer;
+	// 				src.offset = 0;
+
+	// 				SDL_GPUBufferRegion dst = {
+	// 					.buffer = render.blocks_buffer,
+	// 					.offset = bytes_per_chunk * i,
+	// 					.size = (Uint32)bytes_per_chunk,
+	// 				};
+	// 				SDL_UploadToGPUBuffer(copy, &src, &dst, false);
+	// 				clt.world.chunks[i].dirty = 0;
+
+	// 				chunks++;
+	// 			}
+	// 			else {
+
+	// 			}
+	// 		}
+	// 	}
+	// }
+	clt.world.dirty = 0;
+	SDL_EndGPUCopyPass(copy);
+	SDL_SubmitGPUCommandBuffer(cmd);
+
+	SDL_WaitForGPUIdle(render.dev);
 	return 0;
 }
